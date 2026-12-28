@@ -1,6 +1,8 @@
 <?php namespace professionalweb\payment\drivers\prodamus;
 
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Http;
 use professionalweb\payment\contracts\Form;
 use professionalweb\payment\contracts\Receipt;
 use professionalweb\payment\contracts\PayService;
@@ -20,7 +22,12 @@ class ProdamusDriver implements PayService, ProdamusService
     /**
      * @var array
      */
-    private $response;
+    private $response = [];
+
+    public const PAYMENT_ID_PARAM = '_param_payment_id';
+
+    private const FORM_HOST = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.payform\.ru';
+    private const CURRENCIES = ['rub', 'usd', 'eur', 'kzt', 'byn'];
 
     public function __construct(array $config = [])
     {
@@ -54,65 +61,78 @@ class ProdamusDriver implements PayService, ProdamusService
      * @return string
      * @throws \Exception
      */
-    public function getPaymentLink($orderId, $paymentId, float $amount, string $currency = self::CURRENCY_RUR, string $paymentType = self::PAYMENT_TYPE_CARD, string $successReturnUrl = '', string $failReturnUrl = '', string $description = '', array $extraParams = [], Receipt $receipt = null): string
+    public function getPaymentLink($orderId, $paymentId, float $amount, string $currency = self::CURRENCY_RUR, string $paymentType = self::PAYMENT_TYPE_CARD, string $successReturnUrl = '', string $failReturnUrl = '', string $description = '', array $extraParams = [], ?Receipt $receipt = null): string
     {
-        $linktoform = $this->config['domain'];
+        $host = $this->formHost();
+        $sys = trim((string)($this->config['sys'] ?? ''));
+        $notificationUrl = trim((string)($this->config['notificationUrl'] ?? ''));
+        if ($host === '' || ($notificationUrl !== '' && $sys === '')) {
+            throw new \InvalidArgumentException('Invalid Prodamus form or missing integration code');
+        }
+        if ($notificationUrl !== '' && (!filter_var($notificationUrl, FILTER_VALIDATE_URL) || parse_url($notificationUrl, PHP_URL_SCHEME) !== 'https')) {
+            throw new \InvalidArgumentException('Invalid Prodamus notification URL');
+        }
 
-        // Секретный ключ. Можно найти на странице настроек,
-        // в личном кабинете платежной формы.
-        $secret_key = $this->config['secret'];
+        $currency = strtolower($currency);
+        $currency = $currency === 'rur' ? 'rub' : $currency;
+        if (!in_array($currency, self::CURRENCIES, true)) {
+            throw new \InvalidArgumentException('Unsupported Prodamus currency');
+        }
 
-        $data = [
-            // хххх - номер заказ в системе интернет-магазина
-            'order_id'       => $orderId,
+        $products = $receipt !== null ? $receipt->toArray() : [];
+        $total = 0;
+        foreach ($products as $product) {
+            if ($product['quantity'] < 1 || $product['price'] < 0) {
+                throw new \InvalidArgumentException('Invalid Prodamus receipt item');
+            }
+            $total += (int)round($product['price'] * 100) * $product['quantity'];
+        }
+        if ($total <= 0 || $total !== (int)round($amount * 100)) {
+            throw new \InvalidArgumentException('Prodamus receipt does not match the payment');
+        }
 
-            // +7хххххххххх - мобильный телефон клиента
-            'customer_phone' => $extraParams['phone'] ?? '',
+        // Only sign fields that will actually be sent in the form body.
+        $data = array_filter([
+            'do'                   => 'link',
+            'order_id'             => (string)$orderId,
+            self::PAYMENT_ID_PARAM => (string)$paymentId,
+            'payments_limit'       => 1,
+            'currency'             => $currency,
+            'products'             => $products,
+            'customer_phone'       => $extraParams['phone'] ?? '',
+            'customer_email'       => $extraParams['email'] ?? '',
+            'customer_extra'       => $description,
+            'urlReturn'            => $failReturnUrl,
+            'urlSuccess'           => $successReturnUrl,
+            'sys'                  => $sys,
+            'urlNotification'      => $notificationUrl,
+        ], static fn ($value) => $value !== '' && $value !== null);
 
-            // ИМЯ@prodamus.ru - e-mail адрес клиента
-            'customer_email' => $extraParams['email'] ?? '',
+        $data['signature'] = Hmac::create($data, $this->config['secret'] ?? null);
+        if ($data['signature'] === false) {
+            throw new \InvalidArgumentException('Cannot sign Prodamus payment request');
+        }
 
-            // перечень товаров заказа
-            'products'       => $receipt->toArray(),
+        $response = Http::asForm()->connectTimeout(5)->timeout(15)->withoutRedirecting()
+            ->post('https://' . $host . '/', $data);
+        if (!$response->successful()) {
+            throw new \RuntimeException('Prodamus payment link request failed with HTTP ' . $response->status());
+        }
 
-            // дополнительные данные
-            'customer_extra' => $description,
+        $link = trim($response->body());
+        if (!filter_var($link, FILTER_VALIDATE_URL) || !preg_match('~\Ahttps://(?:payform\.ru|' . self::FORM_HOST . ')/~i', $link)) {
+            throw new \RuntimeException('Invalid payment link returned by Prodamus');
+        }
 
-            // для интернет-магазинов доступно только действие "Оплата"
-            'do'             => 'link',
+        return $link;
+    }
 
-            'urlFail'    => $failReturnUrl,
+    private function formHost(): string
+    {
+        $domain = trim((string)($this->config['domain'] ?? ''));
 
-            // url-адрес для возврата пользователя без оплаты
-            //           (при необходимости прописать свой адрес)
-            'urlReturn'  => $failReturnUrl,
-
-            // url-адрес для возврата пользователя при успешной оплате
-            //           (при необходимости прописать свой адрес)
-            'urlSuccess' => $successReturnUrl,
-
-            'paid_content_url' => $successReturnUrl,
-
-            // код системы интернет-магазина, запросить у поддержки,
-            //     для самописных систем можно оставлять пустым полем
-            //     (при необходимости прописать свой код)
-            'sys'              => $this->config['sys'],
-
-            // служебный url-адрес для уведомления интернет-магазина
-            //           о поступлении оплаты по заказу
-            // 	         пока реализован только для Advantshop,
-            //           формат данных настроен под систему интернет-магазина
-            //           (при необходимости прописать свой адрес)
-            'urlNotification'  => $this->config['notificationUrl'],
-        ];
-
-
-        $data['signature'] = Hmac::create($data, $secret_key);
-
-        $link = sprintf('%s?%s', $linktoform, http_build_query($data));
-        \Log::info($link);
-
-        return file_get_contents($link);
+        return preg_match('~\A(?:https://)?(' . self::FORM_HOST . ')/?\z~i', $domain, $matches)
+            ? strtolower($matches[1]) : '';
     }
 
     /**
@@ -143,9 +163,34 @@ class ProdamusDriver implements PayService, ProdamusService
      * @return Form
      * @throws \Exception
      */
-    public function getPaymentForm($orderId, $paymentId, float $amount, string $currency = self::CURRENCY_RUR, string $paymentType = self::PAYMENT_TYPE_CARD, string $successReturnUrl = '', string $failReturnUrl = '', string $description = '', array $extraParams = [], Receipt $receipt = null): Form
+    public function getPaymentForm($orderId, $paymentId, float $amount, string $currency = self::CURRENCY_RUR, string $paymentType = self::PAYMENT_TYPE_CARD, string $successReturnUrl = '', string $failReturnUrl = '', string $description = '', array $extraParams = [], ?Receipt $receipt = null): Form
     {
         throw new \Exception();
+    }
+
+    /**
+     * The signature covers the POST body before TrimStrings and ConvertEmptyStringsToNull.
+     * Never merge query parameters into a signed notification.
+     */
+    public static function notificationData(Request $request): array
+    {
+        if (!$request->isMethod('POST')) {
+            return [];
+        }
+
+        $body = $request->getContent();
+        if ($request->isJson()) {
+            $data = json_decode($body, true);
+
+            return is_array($data) ? $data : [];
+        }
+        if ($body !== '' && stripos($request->header('Content-Type', ''), 'application/x-www-form-urlencoded') === 0) {
+            parse_str($body, $data);
+
+            return $data;
+        }
+
+        return $request->request->all();
     }
 
     /**
@@ -157,7 +202,25 @@ class ProdamusDriver implements PayService, ProdamusService
      */
     public function validate(array $data): bool
     {
-        return Hmac::verify($data, $this->config['secret'], apache_request_headers()['Sign'] ?? '');
+        $sign = app(Request::class)->header('Sign');
+        if (!is_string($sign) || !Hmac::verify($data, $this->config['secret'] ?? null, $sign)) {
+            return false;
+        }
+
+        $domain = $data['domain'] ?? null;
+        $host = $this->formHost();
+        $sum = $data['sum'] ?? null;
+        $transaction = $data['order_id'] ?? null;
+        $currency = array_key_exists('currency', $data) ? $data['currency'] : 'rub';
+
+        return $host !== '' && is_string($domain) && strtolower($domain) === $host
+            && is_string($data['order_num'] ?? null) && $data['order_num'] !== ''
+            && (is_int($transaction) || is_string($transaction)) && preg_match('/^[1-9][0-9]*$/D', (string)$transaction)
+            && is_scalar($sum) && !is_bool($sum) && preg_match('/^[0-9]+(?:\.[0-9]{1,2})?$/D', (string)$sum) && (float)$sum > 0
+            && is_string($currency) && in_array(strtolower($currency), self::CURRENCIES, true)
+            && in_array($data['payment_status'] ?? null, ['success', 'order_canceled', 'order_denied'], true)
+            && (!array_key_exists('demo_mode', $data) || in_array($data['demo_mode'], ['0', 0], true))
+            && !array_key_exists('subscription', $data);
     }
 
     /**
@@ -181,7 +244,7 @@ class ProdamusDriver implements PayService, ProdamusService
      */
     public function getOrderId(): string
     {
-        return $this->response['order_num'] ?? '';
+        return is_string($this->response['order_num'] ?? null) ? $this->response['order_num'] : '';
     }
 
     /**
@@ -191,7 +254,9 @@ class ProdamusDriver implements PayService, ProdamusService
      */
     public function getPaymentId(): string
     {
-        return $this->response['payment_id'] ?? '';
+        $id = $this->response[self::PAYMENT_ID_PARAM] ?? null;
+
+        return is_string($id) ? $id : '';
     }
 
     /**
@@ -201,7 +266,7 @@ class ProdamusDriver implements PayService, ProdamusService
      */
     public function getStatus(): string
     {
-        return $this->response['payment_status'];
+        return is_string($this->response['payment_status'] ?? null) ? $this->response['payment_status'] : '';
     }
 
     /**
@@ -221,7 +286,9 @@ class ProdamusDriver implements PayService, ProdamusService
      */
     public function getTransactionId(): string
     {
-        return $this->response['order_id'] ?? '';
+        $id = $this->response['order_id'] ?? null;
+
+        return is_int($id) || is_string($id) ? (string)$id : '';
     }
 
     /**
@@ -231,7 +298,7 @@ class ProdamusDriver implements PayService, ProdamusService
      */
     public function getAmount(): float
     {
-        return $this->response['sum'] ?? '';
+        return (float)($this->response['sum'] ?? 0);
     }
 
     /**
@@ -281,7 +348,8 @@ class ProdamusDriver implements PayService, ProdamusService
      */
     public function getCurrency(): string
     {
-        return 'RUB';
+        // Some older form notifications omit the currency for ruble payments.
+        return strtoupper($this->response['currency'] ?? 'rub');
     }
 
     /**
@@ -353,7 +421,7 @@ class ProdamusDriver implements PayService, ProdamusService
      */
     public function setTransport(PayProtocol $protocol): PayService
     {
-        // TODO: Implement setTransport() method.
+        return $this;
     }
 
     /**
@@ -363,7 +431,7 @@ class ProdamusDriver implements PayService, ProdamusService
      *
      * @return Response
      */
-    public function getNotificationResponse(int $errorCode = null): Response
+    public function getNotificationResponse(?int $errorCode = null): Response
     {
         $result = new Response();
 
@@ -383,7 +451,7 @@ class ProdamusDriver implements PayService, ProdamusService
      *
      * @return Response
      */
-    public function getCheckResponse(int $errorCode = null): Response
+    public function getCheckResponse(?int $errorCode = null): Response
     {
         return $this->getNotificationResponse($errorCode);
     }

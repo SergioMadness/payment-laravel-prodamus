@@ -2,35 +2,37 @@
 
 class Hmac
 {
-    static function create($data, $key, $algo = 'sha256')
+    public static function create($data, $key, $algo = 'sha256')
     {
-        if (!in_array($algo, hash_algos()))
+        if (!is_string($key) || trim($key) === '' || !in_array($algo, hash_hmac_algos(), true)) {
             return false;
-        $data = (array)$data;
-        array_walk_recursive($data, function (&$v) {
-            $v = strval($v);
-        });
-        self::_sort($data);
-        if (version_compare(PHP_VERSION, '5.4.0', '<')) {
-            $data = preg_replace_callback('/((\\\u[01-9a-fA-F]{4})+)/', function ($matches) {
-                return json_decode('"' . $matches[1] . '"');
-            }, json_encode($data));
-        } else {
-            $data = json_encode($data, JSON_UNESCAPED_UNICODE);
         }
-        return hash_hmac($algo, $data, $key);
+
+        $data = (array)$data;
+        array_walk_recursive($data, static function (&$value) {
+            $value = (string)$value;
+        });
+        self::sortKeys($data);
+        // Prodamus signs UTF-8 JSON with escaped slashes, including those in the return URLs.
+        $json = json_encode($data, JSON_UNESCAPED_UNICODE);
+
+        return $json === false ? false : hash_hmac($algo, $json, $key);
     }
 
-    static function verify($data, $key, $sign, $algo = 'sha256')
+    public static function verify($data, $key, $sign, $algo = 'sha256'): bool
     {
-        $_sign = self::create($data, $key, $algo);
-        return ($_sign && (strtolower($_sign) == strtolower($sign)));
+        $expected = self::create($data, $key, $algo);
+
+        return is_string($expected) && is_string($sign) && hash_equals($expected, strtolower($sign));
     }
 
-    static private function _sort(&$data)
+    private static function sortKeys(array &$data): void
     {
         ksort($data, SORT_REGULAR);
-        foreach ($data as &$arr)
-            is_array($arr) && self::_sort($arr);
+        foreach ($data as &$value) {
+            if (is_array($value)) {
+                self::sortKeys($value);
+            }
+        }
     }
 }

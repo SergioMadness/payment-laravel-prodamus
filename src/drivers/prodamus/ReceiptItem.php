@@ -18,7 +18,7 @@ class ReceiptItem extends IReceiptItem
     {
         return [
             'name'     => mb_substr($this->getName(), 0, 128),
-            'price'    => $this->getPrice(),
+            'price'    => number_format($this->getPrice(), 2, '.', ''),
             'quantity' => $this->getQty(),
             'sku'      => md5($this->getName()),
         ];

@@ -26,7 +26,7 @@ class Receipt extends IReceipt
      */
     public function __construct(?string $phone = null, ?string $email = null, array $items = [], ?string $taxSystem = null)
     {
-        parent::__construct($phone ?? $email, $items, $taxSystem);
+        parent::__construct($phone ?? $email ?? '', $items, $taxSystem);
 
         $this->setEmail($email);
     }
@@ -36,7 +36,7 @@ class Receipt extends IReceipt
      */
     public function getEmail(): string
     {
-        return $this->email;
+        return $this->email ?? '';
     }
 
     /**

@@ -21,11 +21,12 @@
   ],
   "support": {
     "email": "zinchenko@getlms.online",
-    "issues": "https://github.com/SergioMadness/payment-laravel-paykeeper/issues",
-    "wiki": "https://github.com/SergioMadness/payment-laravel-paykeeper/wiki",
-    "source": "https://github.com/SergioMadness/payment-laravel-paykeeper/releases"
+    "issues": "https://github.com/SergioMadness/payment-laravel-prodamus/issues",
+    "source": "https://github.com/SergioMadness/payment-laravel-prodamus"
   },
   "require": {
+    "guzzlehttp/guzzle": "^7.0",
+    "illuminate/http": "^10.0 || ^11.0 || ^12.0 || ^13.0",
     "professionalweb/payment-laravel": "dev-develop"
   },
   "require-dev": {
