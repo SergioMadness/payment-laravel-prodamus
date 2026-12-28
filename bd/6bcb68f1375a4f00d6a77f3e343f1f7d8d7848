@@ -1,0 +1,60 @@
+composer.json
+  s_1a3dfe113faee1::t_e51281c1cc72f4 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "bd6bcb68f1375a4f00d6a77f3e343f1f7d8d7848",
+  "prompts": {},
+  "sessions": {
+    "s_1a3dfe113faee1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bd21-328b-7652-a6ed-e59b014ea318",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "SergioMadness <madness.sergio@gmail.com>",
+      "usage": [
+        {
+          "model": "gpt-6.3-astra",
+          "input_tokens": 38505,
+          "output_tokens": 11904,
+          "cache_read_tokens": 7103931,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 0,
+          "assistant_messages": 39,
+          "turns": 1,
+          "ai_wall_ms": 329873,
+          "first_ts": "2026-12-28T15:05:29.360Z",
+          "last_ts": "2026-12-28T15:12:23.643Z",
+          "session_total_output_tokens": 42735
+        }
+      ],
+      "tools": [
+        {
+          "tool": "exec",
+          "model": "gpt-6.3-astra",
+          "calls": 27,
+          "result_chars": 78212,
+          "result_input_tokens": 35289,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 11003
+        },
+        {
+          "tool": "wait",
+          "model": "gpt-6.3-astra",
+          "calls": 11,
+          "result_chars": 6532,
+          "result_input_tokens": 2867,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 578
+        }
+      ],
+      "accepted_lines": 1,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "84cb1916-2123-4a4a-bdae-204439676f0a"
+}
