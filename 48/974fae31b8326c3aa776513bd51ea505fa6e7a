@@ -1,0 +1,73 @@
+src/drivers/prodamus/ProdamusDriver.php
+  s_1a3dfe113faee1::t_e9c35e463ab068 30,78,187,205,214,220,222
+  s_1a3dfe113faee1::t_a2ee72d0600b41 3,5,25-29,64,66-74,76-77,79-80,82-92,94-114,116-120,122-125,127-128,130-132,134-135,166,171-186,188-195,206-213,215-219,221,223,247,257-259,269,289-291,301,351-352,424,434,454
+README.md
+  s_1a3dfe113faee1::t_d1ef82feae83fc 1,11,32-48,70
+src/drivers/prodamus/Receipt.php
+  s_1a3dfe113faee1::t_72ddd208213002 29,39,79
+src/drivers/prodamus/ReceiptItem.php
+  s_1a3dfe113faee1::t_72ddd208213002 21,26
+src/drivers/prodamus/Hmac.php
+  s_1a3dfe113faee1::t_49957defe7e2d0 5,7,9-10,12-13,15-19,22,24-26,29,32-36,38
+composer.json
+  s_1a3dfe113faee1::t_e9c35e463ab068 28-29
+  s_1a3dfe113faee1::t_ab1932274041a4 24-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "48974fae31b8326c3aa776513bd51ea505fa6e7a",
+  "prompts": {},
+  "sessions": {
+    "s_1a3dfe113faee1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bd21-328b-7652-a6ed-e59b014ea318",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "SergioMadness <madness.sergio@gmail.com>",
+      "usage": [
+        {
+          "model": "gpt-6.3-astra",
+          "input_tokens": 148276,
+          "output_tokens": 30831,
+          "cache_read_tokens": 5918349,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 0,
+          "assistant_messages": 58,
+          "turns": 2,
+          "ai_wall_ms": 793589,
+          "first_ts": "2026-12-28T14:50:53.535Z",
+          "last_ts": "2026-12-28T15:05:21.646Z",
+          "session_total_output_tokens": 30831
+        }
+      ],
+      "tools": [
+        {
+          "tool": "exec",
+          "model": "gpt-6.3-astra",
+          "calls": 52,
+          "result_chars": 372827,
+          "result_input_tokens": 119284,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 30460
+        },
+        {
+          "tool": "wait",
+          "model": "gpt-6.3-astra",
+          "calls": 6,
+          "result_chars": 58323,
+          "result_input_tokens": 18361,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 371
+        }
+      ],
+      "context_at_start_tokens": 22279,
+      "accepted_lines": 181,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "84cb1916-2123-4a4a-bdae-204439676f0a"
+}
